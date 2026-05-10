@@ -20,6 +20,13 @@ uploads/
 # IDE
 .idea/
 
+# Test files
+test_meeting.txt
+test_sample.srt
+
+# Internal docs (not for public repo)
+docs/
+
 # OS
 Thumbs.db
 Desktop.ini

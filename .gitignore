@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+
+# Virtual environment
+.venv/
+venv/
+
+# Output (historical meeting minutes — not tracked)
+output/
+
+# Uploads & temp status files
+uploads/
+
+# Model cache (Hugging Face)
+.cache/
+
+# IDE
+.idea/
+
+# OS
+Thumbs.db
+Desktop.ini

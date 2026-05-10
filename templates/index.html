@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>会议纪要生成器</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📋 会议纪要生成器</h1>
+            <p class="subtitle">上传飞书妙记导出的录音文本，自动生成完整会议纪要</p>
+            <nav>
+                <a href="/history" class="btn-history">📚 历史记录</a>
+            </nav>
+        </header>
+
+        <main>
+            <div class="upload-zone" id="drop-zone">
+                <div class="upload-icon">📁</div>
+                <p class="upload-text">拖拽文件到此处，或点击选择</p>
+                <p class="upload-hint">支持 TXT、SRT、M4A 格式（最大 500MB）</p>
+                <input type="file" id="file-input" accept=".txt,.srt,.m4a,.mp3,.wav" hidden>
+                <button type="button" class="btn-select" onclick="document.getElementById('file-input').click()">
+                    选择文件
+                </button>
+            </div>
+
+            <div class="file-info" id="file-info" style="display:none;">
+                <span class="file-name" id="file-name"></span>
+                <span class="file-size" id="file-size"></span>
+            </div>
+
+            <button class="btn-submit" id="submit-btn" style="display:none;">开始生成会议纪要</button>
+
+            <div id="progress-container" class="progress-container" style="display:none;">
+                <div class="progress-bar-bg">
+                    <div class="progress-bar-fill" id="progress-bar-fill"></div>
+                </div>
+                <p id="progress-message" class="progress-text"></p>
+                <p id="progress-percent" class="progress-percent">0%</p>
+            </div>
+
+            {% if error %}
+            <div class="alert alert-error" id="error-box">{{ error }}</div>
+            {% endif %}
+            <div class="alert alert-error" id="error-box-js" style="display:none;"></div>
+        </main>
+    </div>
+
+    <script>
+        const dropZone = document.getElementById('drop-zone');
+        const fileInput = document.getElementById('file-input');
+        const fileInfo = document.getElementById('file-info');
+        const fileName = document.getElementById('file-name');
+        const fileSize = document.getElementById('file-size');
+        const submitBtn = document.getElementById('submit-btn');
+        const progressContainer = document.getElementById('progress-container');
+        const progressFill = document.getElementById('progress-bar-fill');
+        const progressMsg = document.getElementById('progress-message');
+        const progressPct = document.getElementById('progress-percent');
+        const errorBox = document.getElementById('error-box-js');
+
+        let selectedFile = null;
+
+        dropZone.addEventListener('click', () => fileInput.click());
+
+        dropZone.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            dropZone.classList.add('dragover');
+        });
+
+        dropZone.addEventListener('dragleave', () => {
+            dropZone.classList.remove('dragover');
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            if (e.dataTransfer.files.length) {
+                fileInput.files = e.dataTransfer.files;
+                showFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files.length) showFile(fileInput.files[0]);
+        });
+
+        function showFile(file) {
+            selectedFile = file;
+            fileName.textContent = file.name;
+            fileSize.textContent = formatSize(file.size);
+            fileInfo.style.display = 'flex';
+            submitBtn.style.display = 'block';
+        }
+
+        function formatSize(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+            return (bytes / 1048576).toFixed(1) + ' MB';
+        }
+
+        function showError(msg) {
+            errorBox.textContent = msg;
+            errorBox.style.display = 'block';
+            progressContainer.style.display = 'none';
+            submitBtn.style.display = 'block';
+        }
+
+        submitBtn.addEventListener('click', async () => {
+            if (!selectedFile) return;
+
+            fileInfo.style.display = 'none';
+            submitBtn.style.display = 'none';
+            errorBox.style.display = 'none';
+            progressContainer.style.display = 'block';
+            updateProgress(0, '上传文件中...');
+
+            const formData = new FormData();
+            formData.append('file', selectedFile);
+
+            let uploadResp;
+            try {
+                uploadResp = await fetch('/upload', { method: 'POST', body: formData });
+            } catch (e) {
+                showError('上传失败：无法连接到服务器');
+                return;
+            }
+
+            const contentType = uploadResp.headers.get('content-type') || '';
+            if (contentType.includes('text/html')) {
+                const html = await uploadResp.text();
+                const match = html.match(/alert-error[^>]*>([^<]+)</);
+                showError(match ? match[1] : '服务器返回错误，请检查文件格式');
+                return;
+            }
+
+            let data;
+            try {
+                data = await uploadResp.json();
+            } catch (e) {
+                showError('服务器返回异常，请重试');
+                return;
+            }
+
+            if (!data.task_id) {
+                showError(data.error || '上传失败');
+                return;
+            }
+
+            pollProgress(data.task_id);
+        });
+
+        function updateProgress(pct, msg) {
+            progressFill.style.width = pct + '%';
+            progressMsg.textContent = msg;
+            progressPct.textContent = pct + '%';
+        }
+
+        async function pollProgress(taskId) {
+            const interval = setInterval(async () => {
+                let resp;
+                try {
+                    resp = await fetch('/progress/' + taskId);
+                } catch (e) {
+                    return;
+                }
+
+                let status;
+                try {
+                    status = await resp.json();
+                } catch (e) {
+                    return;
+                }
+
+                updateProgress(status.percent, status.message);
+
+                if (status.stage === 'done') {
+                    clearInterval(interval);
+                    updateProgress(100, '完成！正在跳转...');
+                    setTimeout(() => {
+                        window.location.href = '/result/' + taskId;
+                    }, 300);
+                } else if (status.stage === 'error') {
+                    clearInterval(interval);
+                    showError(status.message || '处理失败');
+                }
+            }, 1000);
+        }
+    </script>
+</body>
+</html>

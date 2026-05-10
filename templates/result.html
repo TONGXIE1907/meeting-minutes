@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>会议纪要 - 结果</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/mermaid.min.js"></script>
+    <script>
+        mermaid.initialize({ startOnLoad: false, theme: 'default' });
+    </script>
+</head>
+<body>
+    <div class="container result-page">
+        <header class="result-header">
+            <h1>📋 会议纪要</h1>
+            <div class="result-actions">
+                <a href="/download/{{ md_filename }}" class="btn-download">⬇ 下载 Markdown</a>
+                <a href="/history" class="btn-back">📚 历史记录</a>
+                <a href="/" class="btn-back">🔄 处理新文件</a>
+            </div>
+        </header>
+
+        <main>
+            <div class="minutes-content" id="minutes-content"></div>
+        </main>
+    </div>
+
+    <script id="md-data" type="text/markdown">{{ md_content }}</script>
+
+    <script>
+        (function() {
+            const mdText = document.getElementById('md-data').textContent;
+            const container = document.getElementById('minutes-content');
+
+            const lines = mdText.split('\n');
+            let html = '';
+            let inTable = false;
+            let inMermaid = false;
+            let mermaidCode = '';
+            let tableIsHeader = false;
+
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+
+                // Mermaid code block
+                if (line.trim().startsWith('```mermaid')) {
+                    inMermaid = true;
+                    mermaidCode = '';
+                    continue;
+                }
+                if (inMermaid) {
+                    if (line.trim().startsWith('```')) {
+                        inMermaid = false;
+                        html += '<div class="mermaid">' + mermaidCode + '</div>';
+                        continue;
+                    }
+                    mermaidCode += line + '\n';
+                    continue;
+                }
+
+                // Horizontal rule
+                if (line.trim() === '---') {
+                    if (inTable) { html += '</table>'; inTable = false; }
+                    html += '<hr>';
+                    continue;
+                }
+
+                // H2
+                if (line.startsWith('## ')) {
+                    if (inTable) { html += '</table>'; inTable = false; }
+                    html += '<h2>' + escapeHtml(line.slice(3)) + '</h2>';
+                    continue;
+                }
+
+                // H3
+                if (line.startsWith('### ')) {
+                    if (inTable) { html += '</table>'; inTable = false; }
+                    html += '<h3>' + escapeHtml(line.slice(4)) + '</h3>';
+                    continue;
+                }
+
+                // Bold
+                let processed = line.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>');
+
+                // Table
+                if (line.trim().startsWith('|')) {
+                    const cells = processed.split('|').filter(c => c.trim() !== '');
+                    const isSeparator = cells.every(c => /^[-:\s]+$/.test(c.trim()));
+
+                    if (isSeparator) {
+                        tableIsHeader = true;
+                        continue;
+                    }
+
+                    if (!inTable) {
+                        inTable = true;
+                        html += '<table>';
+                        tableIsHeader = false;
+                    }
+
+                    const tag = (!tableIsHeader && html.endsWith('<table>')) ? 'th' : 'td';
+                    html += '<tr>';
+                    cells.forEach(c => {
+                        html += '<' + tag + '>' + c.trim() + '</' + tag + '>';
+                    });
+                    html += '</tr>';
+                    continue;
+                }
+
+                if (inTable) {
+                    html += '</table>';
+                    inTable = false;
+                }
+
+                // Unordered list
+                if (line.match(/^[-*]\s/)) {
+                    html += '<li>' + processed.replace(/^[-*]\s/, '') + '</li>';
+                    continue;
+                }
+
+                // Blockquote
+                if (line.startsWith('> ')) {
+                    html += '<blockquote>' + escapeHtml(line.slice(2)) + '</blockquote>';
+                    continue;
+                }
+
+                // Empty line
+                if (line.trim() === '') {
+                    html += '<br>';
+                    continue;
+                }
+
+                // Paragraph
+                html += '<p>' + processed + '</p>';
+            }
+
+            if (inTable) html += '</table>';
+
+            container.innerHTML = html;
+
+            // Render Mermaid diagrams
+            mermaid.run({ nodes: container.querySelectorAll('.mermaid') });
+        })();
+
+        function escapeHtml(str) {
+            const div = document.createElement('div');
+            div.textContent = str;
+            return div.innerHTML;
+        }
+    </script>
+</body>
+</html>

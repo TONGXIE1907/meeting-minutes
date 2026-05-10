@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>历史会议纪要</title>
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📚 历史会议纪要</h1>
+            <p class="subtitle">共 {{ files|length }} 条记录</p>
+            <nav>
+                <a href="/" class="btn-history">🔄 返回上传</a>
+            </nav>
+        </header>
+
+        <main>
+            {% if files %}
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th>文件名</th>
+                        <th>日期</th>
+                        <th>大小</th>
+                        <th>预览</th>
+                        <th>操作</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for f in files %}
+                    <tr>
+                        <td class="filename-cell" title="{{ f.filename }}">{{ f.filename }}</td>
+                        <td>{{ f.timestamp }}</td>
+                        <td>{{ f.size_str }}</td>
+                        <td class="preview-cell" title="{{ f.preview }}">{{ f.preview }}...</td>
+                        <td class="actions-cell">
+                            <a href="/view/{{ f.filename }}">查看</a>
+                            <a href="/download/{{ f.filename }}">下载</a>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+            {% else %}
+            <div class="empty-state">
+                <p>暂无历史会议纪要</p>
+            </div>
+            {% endif %}
+        </main>
+    </div>
+</body>
+</html>
